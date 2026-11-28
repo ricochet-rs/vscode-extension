@@ -97,34 +97,46 @@ describe("RicochetClient", () => {
     await expect(RicochetClient.create({ binaryPath: binary }).servers()).rejects.toThrow(CliError);
   });
 
-  it("waits for a task run and reads how it finished", async () => {
+  it("follows a task run, reporting its log lines and reading how it finished", async () => {
     stub(
-      JSON.stringify({
-        id: "01JINV",
-        invoked_at: 1767225600,
-        status: "success",
-        started: 1767225601,
-        ended: 1767225643,
-        deployment_id: "01JDEP",
-        display_name: "Ada",
-        invoked_by: "344509059241640593",
-      }),
+      [
+        JSON.stringify({ event: "invoked", id: "01JINV", content_id: "01JTASK" }),
+        JSON.stringify({ line: "sleeping", timestamp: "2026-10-21T09:15:02Z", stream: "stdout" }),
+        JSON.stringify({
+          event: "done",
+          id: "01JINV",
+          invoked_at: 1767225600,
+          status: "success",
+          started: 1767225601,
+          ended: 1767225643,
+          deployment_id: "01JDEP",
+          display_name: "Ada",
+          invoked_by: "344509059241640593",
+        }),
+      ].join("\n"),
       0,
-      "Invoking task: 01JTASK\n\u001b[32m✓\u001b[0m Task invoked successfully!",
+      "Invoking task: 01JTASK\nFollowing task run 01JINV",
     );
-    const run = await RicochetClient.create({ binaryPath: binary }).runTask("01JTASK");
+    const records: unknown[] = [];
+    const run = await RicochetClient.create({ binaryPath: binary }).runTask("01JTASK", {
+      onRecord: (record) => records.push(record),
+    });
     expect(run).toEqual({
       id: "01JINV",
       status: "success",
       startedAt: new Date(1767225601_000),
       endedAt: new Date(1767225643_000),
     });
-    expect(argv()).toEqual(["-F", "json", "task", "invoke", "01JTASK", "--wait"]);
+    expect(records).toEqual([
+      { line: "sleeping", timestamp: new Date("2026-10-21T09:15:02Z"), stream: "stdout" },
+    ]);
+    expect(argv()).toEqual(["-F", "json", "task", "invoke", "01JTASK", "--follow"]);
   });
 
   it("resolves a failed run with its status, although the CLI exits non-zero", async () => {
     stub(
       JSON.stringify({
+        event: "done",
         id: "01JINV",
         invoked_at: 1,
         status: "failure",
@@ -137,6 +149,20 @@ describe("RicochetClient", () => {
     );
     const run = await RicochetClient.create({ binaryPath: binary }).runTask("01JTASK");
     expect(run.status).toBe("failure");
+  });
+
+  it("throws the error record's message when the run cannot be followed to its end", async () => {
+    stub(
+      JSON.stringify({
+        event: "error",
+        kind: "network",
+        message: "Lost track of task run 01JINV.",
+      }),
+      1,
+    );
+    await expect(RicochetClient.create({ binaryPath: binary }).runTask("01JTASK")).rejects.toThrow(
+      "Lost track of task run 01JINV.",
+    );
   });
 
   it("throws when the CLI lost track of the run and printed no result", async () => {
@@ -221,21 +247,25 @@ describe("RicochetClient", () => {
     });
   });
 
-  it("deploys under -F json, reporting progress events and reading the done event", async () => {
+  it("deploys under -F json, reporting progress events, log records and the done event", async () => {
     stub(
       [
         '{"event":"bundling","files":3}',
         '{"event":"uploading","bytes_sent":0,"bytes_total":200}',
         '{"event":"uploading","bytes_sent":200,"bytes_total":200}',
+        '{"event":"restoring"}',
+        '{"line":"Installing fastapi","timestamp":"2026-10-21T09:15:02Z","stream":"stdout"}',
         '{"event":"done","id":"01J","deployment_id":"01JDEP","status":"deployed"}',
       ].join("\n"),
       0,
       "local-app (new app)\n  Path: /tmp/app",
     );
     const events: unknown[] = [];
+    const records: unknown[] = [];
     const lines: string[] = [];
     const deployed = await RicochetClient.create({ binaryPath: binary }).deploy(dir, {
       onProgress: (event) => events.push(event),
+      onRecord: (record) => records.push(record),
       onStderr: (chunk) => lines.push(chunk),
     });
     expect(deployed).toEqual({ id: "01J", deploymentId: "01JDEP" });
@@ -243,9 +273,17 @@ describe("RicochetClient", () => {
       { event: "bundling", files: 3 },
       { event: "uploading", bytesSent: 0, bytesTotal: 200 },
       { event: "uploading", bytesSent: 200, bytesTotal: 200 },
+      { event: "restoring" },
+    ]);
+    expect(records).toEqual([
+      {
+        line: "Installing fastapi",
+        timestamp: new Date("2026-10-21T09:15:02Z"),
+        stream: "stdout",
+      },
     ]);
     expect(lines.join("")).toContain("local-app (new app)");
-    expect(argv()).toEqual(["-F", "json", "deploy", dir]);
+    expect(argv()).toEqual(["-F", "json", "deploy", dir, "--follow"]);
   });
 
   it("throws the error event's kind and message when a deploy fails", async () => {
@@ -293,6 +331,22 @@ describe("RicochetClient", () => {
       { line: "plain", timestamp: undefined, stream: undefined },
     ]);
     expect(argv()).toEqual(["-F", "json", "log", "--", "01JRUN"]);
+  });
+
+  it("reads a deployment's logs by its deployment ID", async () => {
+    stub('{"line":"Installed 13 packages","timestamp":"2026-10-21T09:15:02Z","stream":"stderr"}');
+    const records: unknown[] = [];
+    await RicochetClient.create({ binaryPath: binary }).deploymentLog("01JDEP", {
+      onRecord: (record) => records.push(record),
+    });
+    expect(records).toEqual([
+      {
+        line: "Installed 13 packages",
+        timestamp: new Date("2026-10-21T09:15:02Z"),
+        stream: "stderr",
+      },
+    ]);
+    expect(argv()).toEqual(["-F", "json", "log", "--deployment", "01JDEP"]);
   });
 
   it("reads a record whose line arrives in two chunks", async () => {

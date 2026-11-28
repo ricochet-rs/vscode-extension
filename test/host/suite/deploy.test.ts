@@ -47,7 +47,7 @@ describe("Deploy", () => {
     await vscode.commands.executeCommand("ricochet.deploy");
 
     assert.ok(
-      calls().includes(`-F json --server main deploy ${workspaceDir()}`),
+      calls().includes(`-F json --server main deploy ${workspaceDir()} --follow`),
       `stub calls: ${calls().join(" | ")}`,
     );
   });
@@ -97,7 +97,7 @@ describe("Deploy", () => {
     assert.deepEqual(ui.modals, [
       {
         message: "Deploy Fixture App?",
-        detail: `Everything under ${folder} will be bundled and uploaded.`,
+        detail: `This bundles everything in ${folder} and uploads it.`,
       },
     ]);
   });

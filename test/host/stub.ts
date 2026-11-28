@@ -40,6 +40,7 @@ case "$1" in
     reply "$1-deployments"
     ;;
   detect) reply detect ;;
+  log) reply log ;;
   deploy)
     case "$*" in
       *--dry-run*) reply bundle ;;

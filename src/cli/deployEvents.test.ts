@@ -15,6 +15,12 @@ describe("parseDeployEvent", () => {
     ).toEqual({ event: "done", id: "01J", deploymentId: "01JDEP" });
   });
 
+  it("reads the restore phases a followed deploy writes", () => {
+    expect(parseDeployEvent('{"event":"queued"}')).toEqual({ event: "queued" });
+    expect(parseDeployEvent('{"event":"restoring"}')).toEqual({ event: "restoring" });
+    expect(parseDeployEvent('{"event":"cancelling"}')).toEqual({ event: "cancelling" });
+  });
+
   it("reads a categorised error with its HTTP status", () => {
     expect(
       parseDeployEvent('{"event":"error","kind":"rejected","status":422,"message":"bad bundle"}'),

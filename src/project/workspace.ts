@@ -7,7 +7,7 @@
 
 import * as vscode from "vscode";
 import { dirname, join } from "node:path";
-import { readConfig, type ProjectConfig } from "./config.js";
+import { itemKind, readConfig, type ProjectConfig } from "./config.js";
 import { TomlDocument } from "../toml/document.js";
 import { validate, type Problem } from "../toml/validate.js";
 import { log } from "../ui/log.js";
@@ -46,6 +46,14 @@ export class Workspace implements vscode.Disposable {
       this.watcher.onDidDelete(() => void this.refresh()),
       this.watcher.onDidChange(() => void this.refresh()),
       vscode.workspace.onDidChangeWorkspaceFolders(() => void this.refresh()),
+      this.onDidChange(() => {
+        const config = this.activeProject?.config;
+        void vscode.commands.executeCommand(
+          "setContext",
+          "ricochet.activeKind",
+          config === undefined ? undefined : itemKind(config),
+        );
+      }),
     );
   }
 

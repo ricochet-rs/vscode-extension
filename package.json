@@ -177,6 +177,12 @@
         "title": "Open Deployment in Browser",
         "category": "Ricochet",
         "icon": "$(link-external)"
+      },
+      {
+        "command": "ricochet.showDeploymentLog",
+        "title": "Show Deployment Log",
+        "category": "Ricochet",
+        "icon": "$(output)"
       }
     ],
     "menus": {
@@ -196,9 +202,18 @@
         {
           "command": "ricochet.openDeployment",
           "when": "false"
+        },
+        {
+          "command": "ricochet.showDeploymentLog",
+          "when": "false"
         }
       ],
       "view/title": [
+        {
+          "command": "ricochet.invokeTask",
+          "when": "view == ricochet.project && ricochet.activeKind == task",
+          "group": "navigation@2"
+        },
         {
           "command": "ricochet.deploy",
           "when": "view == ricochet.project",
@@ -207,7 +222,7 @@
         {
           "command": "ricochet.refresh",
           "when": "view == ricochet.project",
-          "group": "navigation@2"
+          "group": "navigation@3"
         },
         {
           "command": "ricochet.refresh",

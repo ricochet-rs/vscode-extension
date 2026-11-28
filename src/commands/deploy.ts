@@ -14,7 +14,8 @@ import { DeployError, uploadPercent } from "../cli/deployEvents.js";
 import { LineSplitter } from "../cli/lines.js";
 import { clientOptions, confirmBeforeDeploy, serverUrl } from "../config.js";
 import { itemUrl } from "../project/config.js";
-import { log } from "../ui/log.js";
+import { formatLogRecord } from "../cli/logRecords.js";
+import { deployOutput, log, shortDate } from "../ui/log.js";
 import { displayPath, type Project, type Workspace } from "../project/workspace.js";
 
 export async function deploy(workspace: Workspace): Promise<void> {
@@ -34,7 +35,7 @@ export async function deploy(workspace: Workspace): Promise<void> {
     const target = displayPath(project.directory);
     const answer = await vscode.window.showInformationMessage(
       `Deploy ${project.config.name ?? target}?`,
-      { modal: true, detail: `Everything under ${target} will be bundled and uploaded.` },
+      { modal: true, detail: `This bundles everything in ${target} and uploads it.` },
       "Deploy",
     );
     if (answer !== "Deploy") {
@@ -54,27 +55,58 @@ export async function deploy(workspace: Workspace): Promise<void> {
       progress.report({ message: "bundling" });
       let uploaded = 0;
       const stderr = new LineSplitter();
+      const output = deployOutput();
+      output.clear();
+      output.appendLine(`Deploying ${project.config.name ?? "project"}, ${shortDate(new Date())}`);
+      output.show(true);
 
       try {
         const client = RicochetClient.create(clientOptions(project.uri));
-        await client.deploy(project.directory, {
+        const result = await client.deploy(project.directory, {
           signal: controller.signal,
           onProgress: (event) => {
-            if (event.event === "bundling") {
-              log().info(`Bundled ${event.files} files.`);
-              progress.report({ message: `bundled ${event.files} files` });
-              return;
+            switch (event.event) {
+              case "bundling":
+                log().info(`Bundled ${event.files} files.`);
+                progress.report({ message: `bundled ${event.files} files` });
+                return;
+              case "uploading": {
+                const percent = uploadPercent(event);
+                progress.report({
+                  message: percent < 100 ? `uploading ${percent}%` : "waiting for the server",
+                  increment: percent - uploaded,
+                });
+                uploaded = percent;
+                return;
+              }
+              case "queued":
+                progress.report({ message: "waiting in the queue" });
+                return;
+              case "restoring":
+                progress.report({ message: "installing packages" });
+                return;
+              case "cancelling":
+                progress.report({ message: "cancelling" });
+                return;
             }
-            const percent = uploadPercent(event);
-            progress.report({ message: `uploading ${percent}%`, increment: percent - uploaded });
-            uploaded = percent;
           },
+          onRecord: (record) => output.appendLine(formatLogRecord(record, { stream: false })),
           onStderr: (chunk) => stderr.push(chunk).forEach((line) => log().info(line)),
         });
         stderr.flush().forEach((line) => log().info(line));
+        output.appendLine(
+          result.deploymentId === undefined
+            ? "The deployment finished."
+            : `Deployment ${result.deploymentId} finished.`,
+        );
         return true;
       } catch (error) {
         stderr.flush().forEach((line) => log().info(line));
+        output.appendLine(
+          error instanceof CancelledError
+            ? "Stopped following the deploy. Anything already uploaded keeps deploying on the server."
+            : "The deploy failed. The Ricochet log has the details.",
+        );
         reportFailure(error);
         return false;
       }
@@ -132,7 +164,7 @@ async function onSuccess(workspace: Workspace, project: Project): Promise<void> 
     await vscode.env.openExternal(vscode.Uri.parse(url));
   }
   if (action === "Show Log") {
-    log().show();
+    deployOutput().show();
   }
 }
 

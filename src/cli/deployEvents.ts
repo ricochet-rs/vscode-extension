@@ -1,8 +1,8 @@
 /**
- * The event stream `ricochet deploy -F json` writes, one JSON object per line.
+ * The event stream `ricochet deploy --follow -F json` writes, one JSON object per line.
  *
- * A deploy reports `bundling`, then `uploading` at most once per percent, and ends with
- * `done` or a categorised `error`.
+ * A deploy reports `bundling`, then `uploading` at most once per percent, then the restore's
+ * phase and log records until the deployment settles, and ends with `done` or a categorised `error`.
  */
 
 import { CliError, type RunResult } from "./exec.js";
@@ -10,6 +10,7 @@ import { CliError, type RunResult } from "./exec.js";
 export type DeployEvent =
   | { readonly event: "bundling"; readonly files: number }
   | { readonly event: "uploading"; readonly bytesSent: number; readonly bytesTotal: number }
+  | { readonly event: RestorePhase }
   | {
       readonly event: "done";
       readonly id: string | undefined;
@@ -26,6 +27,9 @@ export type DeployEvent =
 export type DeployFailureKind = "project" | "auth" | "network" | "rejected" | "server";
 
 const FAILURE_KINDS: readonly string[] = ["project", "auth", "network", "rejected", "server"];
+
+/** The phase a deployment's restore is in, reported by a server that tracks it. */
+export type RestorePhase = "queued" | "restoring" | "cancelling";
 
 /** Reads one line of the stream, or undefined for a line that is not a known event. */
 export function parseDeployEvent(line: string): DeployEvent | undefined {
@@ -51,6 +55,10 @@ export function parseDeployEvent(line: string): DeployEvent | undefined {
         ? { event: "uploading", bytesSent: sent, bytesTotal: total }
         : undefined;
     }
+    case "queued":
+    case "restoring":
+    case "cancelling":
+      return { event: record["event"] };
     case "done":
       return {
         event: "done",
@@ -75,7 +83,7 @@ export function parseDeployEvent(line: string): DeployEvent | undefined {
   }
 }
 
-export type DeployProgressEvent = Extract<DeployEvent, { event: "bundling" | "uploading" }>;
+export type DeployProgressEvent = Exclude<DeployEvent, { event: "done" | "error" }>;
 
 /** A deploy that ended in an `error` event, whose message is the CLI's own diagnosis. */
 export class DeployError extends CliError {

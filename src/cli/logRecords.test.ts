@@ -36,6 +36,16 @@ describe("formatLogRecord", () => {
     );
   });
 
+  it("leaves the stream out when asked, keeping the time", () => {
+    const timestamp = new Date(2026, 9, 21, 9, 5, 7);
+    expect(formatLogRecord({ line: "done", timestamp, stream: "stderr" }, { stream: false })).toBe(
+      "09:05:07 done",
+    );
+    expect(
+      formatLogRecord({ line: "plain", timestamp: undefined, stream: "stderr" }, { stream: false }),
+    ).toBe("plain");
+  });
+
   it("prints the text alone when the line had no prefix", () => {
     expect(formatLogRecord({ line: "plain", timestamp: undefined, stream: undefined })).toBe(
       "plain",
