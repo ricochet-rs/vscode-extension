@@ -37,12 +37,21 @@ export function parseLogRecord(text: string): LogRecord | undefined {
   };
 }
 
-/** `HH:MM:SS stream text` in local time, as `ricochet log` prints it, or the text alone when it had no prefix. */
-export function formatLogRecord(record: LogRecord): string {
-  if (record.timestamp === undefined || record.stream === undefined) {
+/**
+ * `HH:MM:SS stream text` in local time, as `ricochet log` prints it, or the text alone when it had no prefix.
+ * Without `stream`, the label is left out and the time alone prefixes the text.
+ */
+export function formatLogRecord(record: LogRecord, { stream = true } = {}): string {
+  const pad = (value: number): string => value.toString().padStart(2, "0");
+  const time =
+    record.timestamp === undefined
+      ? undefined
+      : `${pad(record.timestamp.getHours())}:${pad(record.timestamp.getMinutes())}:${pad(record.timestamp.getSeconds())}`;
+  if (!stream) {
+    return time === undefined ? record.line : `${time} ${record.line}`;
+  }
+  if (time === undefined || record.stream === undefined) {
     return record.line;
   }
-  const pad = (value: number): string => value.toString().padStart(2, "0");
-  const time = `${pad(record.timestamp.getHours())}:${pad(record.timestamp.getMinutes())}:${pad(record.timestamp.getSeconds())}`;
   return `${time} ${record.stream} ${record.line}`;
 }

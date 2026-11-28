@@ -55,6 +55,8 @@ export interface Deployed {
 
 export interface DeployOptions extends RunOptions {
   readonly onProgress?: (event: DeployProgressEvent) => void;
+  /** Each line of the deployment's logs, as the restore and the first start write them. */
+  readonly onRecord?: (record: LogRecord) => void;
 }
 
 export interface LogOptions extends RunOptions {
@@ -142,18 +144,48 @@ export class RicochetClient {
   }
 
   /**
-   * Starts a deployed task and waits for the run to finish.
+   * Starts a deployed task and follows its output, reporting each line through `onRecord`, until the run finishes.
    * A run that fails still resolves with its status; only a run the CLI lost track of throws.
    */
-  async runTask(id: string, options: RunOptions = {}): Promise<TaskRun> {
-    const args = this.args(["task", "invoke", id, "--wait"]);
+  async runTask(id: string, options: LogOptions = {}): Promise<TaskRun> {
+    const args = this.args(["task", "invoke", id, "--follow"]);
     await ensureSupported(this.binary);
-    // The CLI prints the finished run and then exits non-zero unless it succeeded.
-    const result = await run(this.binary, args, options);
-    const payload = parseJson(result.stdout);
+    const splitter = new LineSplitter();
+    let done: Record<string, unknown> | undefined;
+    let failure: string | undefined;
+    const read = (line: string): void => {
+      const event = parseJson(line);
+      switch (isRecord(event) ? event["event"] : undefined) {
+        case "done":
+          done = event as Record<string, unknown>;
+          return;
+        case "error":
+          failure = str(event, "message") ?? "The task run failed.";
+          return;
+        case "invoked":
+          return;
+      }
+      const record = parseLogRecord(line);
+      if (record !== undefined) {
+        options.onRecord?.(record);
+      }
+    };
+    // The CLI writes the finished run as `done` and then exits non-zero unless it succeeded.
+    const result = await run(this.binary, args, {
+      ...options,
+      onStdout: (chunk) => {
+        splitter.push(chunk).forEach(read);
+        options.onStdout?.(chunk);
+      },
+    });
+    splitter.flush().forEach(read);
+    if (failure !== undefined) {
+      throw new CliError(failure, result);
+    }
+    const payload = done;
     const runId = str(payload, "id");
     const status = str(payload, "status");
-    if (!isRecord(payload) || runId === undefined || status === undefined) {
+    if (payload === undefined || runId === undefined || status === undefined) {
       throw new CliError(`\`ricochet ${args.join(" ")}\` exited with ${result.code}.`, result);
     }
     return {
@@ -165,17 +197,21 @@ export class RicochetClient {
   }
 
   /**
-   * Deploys the directory holding `_ricochet.toml`, reporting `bundling` and `uploading` through `onProgress`.
-   * A deploy the CLI reports as failed throws `DeployError`, carrying the failure's `kind`.
+   * Deploys the directory holding `_ricochet.toml` and follows its logs until the deployment settles.
+   * A deploy the CLI reports as failed, including a failed restore, throws `DeployError`, carrying the failure's `kind`.
    */
   async deploy(directory: string, options: DeployOptions = {}): Promise<Deployed> {
-    const args = this.args(["deploy", directory]);
+    const args = this.args(["deploy", directory, "--follow"]);
     await ensureSupported(this.binary);
     const splitter = new LineSplitter();
     let outcome: Extract<DeployEvent, { event: "done" | "error" }> | undefined;
     const read = (line: string): void => {
       const event = parseDeployEvent(line);
       if (event === undefined) {
+        const record = parseLogRecord(line);
+        if (record !== undefined) {
+          options.onRecord?.(record);
+        }
         return;
       }
       if (event.event === "done" || event.event === "error") {
@@ -209,6 +245,16 @@ export class RicochetClient {
    * A finished log replays in full and then ends.
    */
   async log(id: string, options: LogOptions = {}): Promise<void> {
+    // `--` keeps an ID the server sent from being read as a flag.
+    await this.readLog(["log", "--", id], options);
+  }
+
+  /** Reads a deployment's restore logs, one per architecture, as `deploy --follow` writes them. */
+  async deploymentLog(deploymentId: string, options: LogOptions = {}): Promise<void> {
+    await this.readLog(["log", "--deployment", deploymentId], options);
+  }
+
+  private async readLog(command: readonly string[], options: LogOptions): Promise<void> {
     const splitter = new LineSplitter();
     const read = (line: string): void => {
       const record = parseLogRecord(line);
@@ -216,8 +262,7 @@ export class RicochetClient {
         options.onRecord?.(record);
       }
     };
-    // `--` keeps an ID the server sent from being read as a flag.
-    await this.run(this.args(["log", "--", id]), {
+    await this.run(this.args(command), {
       ...options,
       onStdout: (chunk) => {
         splitter.push(chunk).forEach(read);

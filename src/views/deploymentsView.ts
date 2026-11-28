@@ -25,6 +25,11 @@ export class DeploymentItem extends vscode.TreeItem {
       statusColor(deployment.status),
     );
     this.contextValue = "ricochet.deployment";
+    this.command = {
+      command: "ricochet.showDeploymentLog",
+      title: "Show Deployment Log",
+      arguments: [this],
+    };
     this.tooltip = new vscode.MarkdownString(
       [`**Deployment** \`${deployment.id}\``, `Status: ${deployment.status}`].join("\n\n"),
     );

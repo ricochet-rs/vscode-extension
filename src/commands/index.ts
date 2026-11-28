@@ -7,7 +7,7 @@
 
 import * as vscode from "vscode";
 import { basename, join, relative, sep } from "node:path";
-import { RicochetClient, type Server } from "../cli/client.js";
+import { RicochetClient, type LogOptions, type Server } from "../cli/client.js";
 import { CancelledError, CliError } from "../cli/exec.js";
 import { describeTaskRun } from "../cli/taskRun.js";
 import { formatLogRecord } from "../cli/logRecords.js";
@@ -24,7 +24,7 @@ import {
 import type { BundleView } from "../views/bundleView.js";
 import type { DeploymentItem, DeploymentsView } from "../views/deploymentsView.js";
 import type { ServerItem, ServersView } from "../views/serversView.js";
-import { log, taskOutput } from "../ui/log.js";
+import { deployOutput, log, shortDate, taskOutput } from "../ui/log.js";
 import {
   ACCESS_TYPES,
   CONTENT_TYPES,
@@ -84,6 +84,9 @@ export function registerCommands(
   register("ricochet.openInBrowser", () => guard(() => openInBrowser(workspace)));
   register("ricochet.openDeployment", (item: DeploymentItem) =>
     guard(() => openDeployment(workspace, item)),
+  );
+  register("ricochet.showDeploymentLog", (item: DeploymentItem) =>
+    guard(() => showDeploymentLog(workspace, item)),
   );
   register("ricochet.addServer", () => guard(() => addServer(views)));
   register("ricochet.login", (item?: ServerItem) => guard(() => login(views, item)));
@@ -206,6 +209,10 @@ async function invokeTask(workspace: Workspace): Promise<void> {
   const id = project.config.id;
   const name = project.config.name ?? "Task";
   const client = RicochetClient.create(clientOptions(project.uri));
+  const output = taskOutput();
+  output.clear();
+  output.appendLine(`Running ${name}, ${shortDate(new Date())}`);
+  output.show(true);
   const run = await vscode.window.withProgress(
     {
       location: vscode.ProgressLocation.Notification,
@@ -216,16 +223,24 @@ async function invokeTask(workspace: Workspace): Promise<void> {
       const controller = new AbortController();
       token.onCancellationRequested(() => controller.abort());
       try {
-        return await client.runTask(id, { cwd: project.directory, signal: controller.signal });
+        return await client.runTask(id, {
+          cwd: project.directory,
+          signal: controller.signal,
+          onRecord: (record) => output.appendLine(formatLogRecord(record, { stream: false })),
+        });
       } catch (error) {
         if (error instanceof CancelledError) {
           return undefined;
         }
+        output.appendLine(
+          "The run could not be followed to its end. The Ricochet log has the details.",
+        );
         throw error;
       }
     },
   );
   if (run === undefined) {
+    output.appendLine("Stopped following the run. It continues on the server.");
     void vscode.window.showInformationMessage(
       `Stopped waiting for ${name}. The run continues on the server.`,
     );
@@ -233,6 +248,7 @@ async function invokeTask(workspace: Workspace): Promise<void> {
   }
 
   const outcome = describeTaskRun(name, run);
+  output.appendLine(`Run ${run.id}: ${outcome.message}`);
   log().info(`Task run ${run.id}: ${run.status}`);
   const url = await serverUrl(project.uri);
   const openable = url !== undefined ? ["Open in Browser"] : [];
@@ -244,7 +260,7 @@ async function invokeTask(workspace: Workspace): Promise<void> {
         : vscode.window.showInformationMessage;
   const action = await show(outcome.message, "Show Output", ...openable);
   if (action === "Show Output") {
-    await showTaskOutput(client, name, run.id);
+    output.show();
   }
   if (action === "Open in Browser" && url !== undefined) {
     const target = itemUrl(url, project.config);
@@ -254,27 +270,48 @@ async function invokeTask(workspace: Workspace): Promise<void> {
   }
 }
 
-/** Replays a finished run's output, which the server keeps under the run's ID, into its own channel. */
-async function showTaskOutput(client: RicochetClient, name: string, runId: string): Promise<void> {
-  const output = taskOutput();
+/** Replays a deployment's logs into the deploy channel, replacing whatever it showed. */
+async function showDeploymentLog(workspace: Workspace, item: DeploymentItem): Promise<void> {
+  const project = workspace.activeProject;
+  if (project === undefined) {
+    return;
+  }
+  const { deployment } = item;
+  const name = project.config.name ?? project.label;
+  const when = deployment.deployedAt === undefined ? "" : `, ${shortDate(deployment.deployedAt)}`;
+  const client = RicochetClient.create(clientOptions(project.uri));
+  await replayLog({
+    output: deployOutput(),
+    header: `${name}, deployment ${deployment.id}${when}`,
+    title: `Loading the logs of deployment ${deployment.id}`,
+    empty: "This deployment has no logs.",
+    read: (options) => client.deploymentLog(deployment.id, options),
+  });
+}
+
+interface Replay {
+  readonly output: vscode.OutputChannel;
+  readonly header: string;
+  readonly title: string;
+  readonly empty: string;
+  readonly read: (options: LogOptions) => Promise<void>;
+}
+
+async function replayLog({ output, header, title, empty, read }: Replay): Promise<void> {
   output.clear();
-  output.appendLine(`${name}, run ${runId}`);
+  output.appendLine(header);
   output.show(true);
   let lines = 0;
   const finished = await vscode.window.withProgress(
-    {
-      location: vscode.ProgressLocation.Notification,
-      title: `Loading the output of ${name}`,
-      cancellable: true,
-    },
+    { location: vscode.ProgressLocation.Notification, title, cancellable: true },
     async (_progress, token) => {
       const controller = new AbortController();
       token.onCancellationRequested(() => controller.abort());
       try {
-        await client.log(runId, {
+        await read({
           signal: controller.signal,
           onRecord: (record) => {
-            output.appendLine(formatLogRecord(record));
+            output.appendLine(formatLogRecord(record, { stream: false }));
             lines += 1;
           },
         });
@@ -290,7 +327,7 @@ async function showTaskOutput(client: RicochetClient, name: string, runId: strin
   if (!finished) {
     output.appendLine("Stopped loading the output.");
   } else if (lines === 0) {
-    output.appendLine("The run wrote no output.");
+    output.appendLine(empty);
   }
 }
 

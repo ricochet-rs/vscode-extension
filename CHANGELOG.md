@@ -5,6 +5,17 @@
 ### Extension
 
 - The extension icon shows the Ricochet rabbit on a lavender tile, so it stands out in light and dark themes.
+- The extension appears as **ricochet.rs** in the Extensions view and in notifications.
+
+### Deploy
+
+- Deploying streams the server's package install and startup logs into the **Ricochet Deploy** output, which starts fresh for each deploy, and waits until the deployment finishes before reporting success.
+- Clicking a deployment in the **Deployments** view shows its logs in the **Ricochet Deploy** output.
+
+### Tasks
+
+- **Run Task Now** streams the run's output into the **Ricochet Task Output** while it runs, instead of only after it finishes.
+- A ▶ button at the top of the **Project** view runs the task right away when the active project is a task.
 
 ## 0.1.0
 

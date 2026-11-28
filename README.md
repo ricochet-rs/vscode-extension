@@ -44,11 +44,11 @@
 
 ## What you can do
 
-- Deploy from the **Project** view and track each deployment in the **Deployments** view.
+- Deploy from the **Project** view, watch the package install and startup logs in the **Ricochet Deploy** output, and click any deployment in the **Deployments** view to read its logs.
 - Create `_ricochet.toml`, your project's settings file, by choosing your app's main file from a list.
 - Catch mistakes in `_ricochet.toml` as you type, and autocomplete any setting.
 - Check which files you'll upload in the **Bundle** view before you deploy.
-- Run a deployed script or report on demand with **Run Task Now**, then read its output.
+- Run a deployed script or report on demand with the ▶ button in the **Project** view, and watch its output in **Ricochet Task Output** as it runs.
 
 ## Development
 
