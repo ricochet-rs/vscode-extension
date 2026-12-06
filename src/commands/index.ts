@@ -89,7 +89,7 @@ export function registerCommands(
     guard(() => showDeploymentLog(workspace, item)),
   );
   register("ricochet.addServer", () => guard(() => addServer(views)));
-  register("ricochet.login", (item?: ServerItem) => guard(() => login(views, item)));
+  register("ricochet.login", (item?: ServerItem) => guard(() => login(views, item?.server)));
   register("ricochet.setDefaultServer", (item: ServerItem) =>
     guard(() => setDefaultServer(views, item)),
   );
@@ -471,7 +471,7 @@ async function addServer(views: Views): Promise<void> {
   }
   await RicochetClient.create(clientOptions()).addServer(name.trim(), url.trim());
   views.servers.refresh();
-  void vscode.window.showInformationMessage(`Added \`${name.trim()}\`. Sign in to deploy to it.`);
+  await login(views, { name: name.trim(), url: url.trim() });
 }
 
 /** What the key prompt resolves with when the browser sign-in finished instead. */
@@ -484,9 +484,9 @@ const SIGNED_IN = Symbol("signed in");
  * any point. In a remote window only the box is shown, since the CLI's `localhost` callback
  * is on the wrong machine there.
  */
-async function login(views: Views, item?: ServerItem): Promise<void> {
+async function login(views: Views, server?: Pick<Server, "name" | "url">): Promise<void> {
   const client = RicochetClient.create(clientOptions());
-  const target = item?.server ?? (await deployTarget(client)) ?? (await pickServer(client));
+  const target = server ?? (await deployTarget(client)) ?? (await pickServer(client));
   if (target === undefined) {
     return;
   }
