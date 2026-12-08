@@ -19,7 +19,7 @@ labels:
 
 steps:
   bump:
-    image: reg.ricochet.rs/docker.io/library/alpine:3.24
+    image: reg.ricochet.rs/docker.io/library/alpine:3.25
     commands:
       - apk add --no-cache -q git sed
       - |
@@ -44,7 +44,7 @@ steps:
         fi
 
   changelog:
-    image: reg.ricochet.rs/docker.io/thegeeklab/git-sv:3.0.7
+    image: reg.ricochet.rs/docker.io/thegeeklab/git-sv:3.0.8
     depends_on:
       - bump
     commands:
@@ -64,7 +64,7 @@ steps:
       - bun run package
 
   "Push bump and tag":
-    image: reg.ricochet.rs/docker.io/library/alpine:3.24
+    image: reg.ricochet.rs/docker.io/library/alpine:3.25
     depends_on:
       - package
     environment:
