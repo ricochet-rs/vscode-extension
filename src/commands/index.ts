@@ -14,6 +14,7 @@ import { formatLogRecord } from "../cli/logRecords.js";
 import { CliNotFoundError } from "../cli/binary.js";
 import { clientOptions, serverUrl } from "../config.js";
 import { deploy } from "./deploy.js";
+import { installCli, showCliNotFound } from "./installCli.js";
 import { credentialsUrl, deploymentUrl, itemKind, itemUrl } from "../project/config.js";
 import {
   CONFIG_FILENAME,
@@ -59,6 +60,7 @@ export function registerCommands(
     views.servers.refresh();
   });
   register("ricochet.showLog", () => log().show());
+  register("ricochet.installCli", installCli);
   register("ricochet.openConfig", async () => {
     const project = workspace.activeProject;
     if (project !== undefined) {
@@ -644,10 +646,7 @@ async function guard(action: () => Promise<void>): Promise<void> {
     await action();
   } catch (error) {
     if (error instanceof CliNotFoundError) {
-      const choice = await vscode.window.showErrorMessage(error.message, "Open Settings");
-      if (choice === "Open Settings") {
-        await vscode.commands.executeCommand("workbench.action.openSettings", "ricochet.cli.path");
-      }
+      await showCliNotFound(error);
       return;
     }
     const message =

@@ -24,13 +24,13 @@ Anything involving the bundle format, the `_ricochet.toml` schema semantics, or 
 
 The layering exists so that the logic worth testing never imports `vscode`.
 
-| Directory                                                                                                 | Imports `vscode` | Responsibility                                                       |
-| --------------------------------------------------------------------------------------------------------- | ---------------- | -------------------------------------------------------------------- |
-| `src/toml/schema.ts`, `validate.ts`, `document.ts`                                                        | no               | The `_ricochet.toml` schema and its rules                            |
-| `src/cli/exec.ts`, `binary.ts`, `client.ts`, `taskRun.ts`, `deployEvents.ts`, `lines.ts`, `logRecords.ts` | no               | Locating, running and parsing the CLI                                |
-| `src/project/config.ts`, `bundle.ts`, `deployments.ts`                                                    | no               | Deriving item facts from a parsed config, dry run or deployment list |
-| `src/toml/diagnostics.ts`, `completion.ts`                                                                | yes              | Editor bindings for the rules above                                  |
-| `src/project/workspace.ts`, `src/views`, `src/commands`, `src/ui`                                         | yes              | Everything user-facing                                               |
+| Directory                                                                                                               | Imports `vscode` | Responsibility                                                       |
+| ----------------------------------------------------------------------------------------------------------------------- | ---------------- | -------------------------------------------------------------------- |
+| `src/toml/schema.ts`, `validate.ts`, `document.ts`                                                                      | no               | The `_ricochet.toml` schema and its rules                            |
+| `src/cli/exec.ts`, `binary.ts`, `client.ts`, `install.ts`, `taskRun.ts`, `deployEvents.ts`, `lines.ts`, `logRecords.ts` | no               | Locating, installing, running and parsing the CLI                    |
+| `src/project/config.ts`, `bundle.ts`, `deployments.ts`                                                                  | no               | Deriving item facts from a parsed config, dry run or deployment list |
+| `src/toml/diagnostics.ts`, `completion.ts`                                                                              | yes              | Editor bindings for the rules above                                  |
+| `src/project/workspace.ts`, `src/views`, `src/commands`, `src/ui`                                                       | yes              | Everything user-facing                                               |
 
 Keep that split.
 A rule that moves into a file importing `vscode` stops being testable under Vitest and needs a whole extension host instead.
@@ -39,6 +39,7 @@ A rule that moves into a file importing `vscode` stops being testable under Vite
 
 Under `-F json`, stdout carries the payload alone and status lines and errors go to stderr, so parse stdout with `JSON.parse` and never scrape prose.
 Read field names from the CLI's `-F json` output, not from the table it prints for people, since the two name things differently.
+Keep the commands in `src/cli/install.ts` identical to the Installation section of the docs' ricochet CLI page, and keep every folder those installers write to in `fallbackDirectories`, or a fresh install goes unfound until a reload.
 `MINIMUM_VERSION` in `src/cli/binary.ts` is enforced before every command, so raise it in the same change that starts relying on a newer CLI feature.
 An untagged CLI build reports the last tagged version with a hash suffix, which sorts below that version, so test against a release binary.
 Before that release exists, point `ricochet.cli.path` at a wrapper script that answers `--version` with the upcoming version and execs the untagged build for everything else, and hold the merge until the release ships.

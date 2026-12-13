@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Extension
+
+- When the extension can't find the `ricochet` CLI, select **Install** to run the official installer in a terminal and get the latest release.
+- **Install the ricochet CLI** in the Command Palette runs the same installer at any time.
+- On Windows, the extension finds a CLI the installer placed in your `bin` folder.
+
 ## 0.2.0
 
 ### Extension

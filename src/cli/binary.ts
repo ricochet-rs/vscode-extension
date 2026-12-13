@@ -19,7 +19,11 @@ const EXECUTABLE = platform() === "win32" ? "ricochet.exe" : "ricochet";
 function fallbackDirectories(): string[] {
   const home = homedir();
   if (platform() === "win32") {
-    return [join(home, ".ricochet", "bin"), join(home, "AppData", "Local", "ricochet", "bin")];
+    return [
+      join(home, "bin"),
+      join(home, ".ricochet", "bin"),
+      join(home, "AppData", "Local", "ricochet", "bin"),
+    ];
   }
   return [
     join(home, ".local", "bin"),
