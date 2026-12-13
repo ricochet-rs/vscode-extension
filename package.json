@@ -169,6 +169,11 @@
         "category": "Ricochet"
       },
       {
+        "command": "ricochet.installCli",
+        "title": "Install the ricochet CLI",
+        "category": "Ricochet"
+      },
+      {
         "command": "ricochet.showLog",
         "title": "Show Log",
         "category": "Ricochet",

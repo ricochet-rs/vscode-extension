@@ -93,6 +93,12 @@ export class RecordedUi {
   > = [];
   /** Answers for `showInputBox`, in order. */
   readonly inputs: string[] = [];
+  /** Terminals `createTerminal` opened, with the text sent to each. */
+  readonly terminals: Array<{
+    readonly options: vscode.TerminalOptions;
+    readonly sent: string[];
+    shown: boolean;
+  }> = [];
 
   private openProgress = 0;
   private readonly restores: Array<() => void> = [];
@@ -154,6 +160,17 @@ export class RecordedUi {
       },
     );
     this.replace(vscode.window, "showInputBox", async () => this.inputs.shift());
+    this.replace(vscode.window, "createTerminal", (options: vscode.TerminalOptions) => {
+      const recorded = { options, sent: [] as string[], shown: false };
+      this.terminals.push(recorded);
+      return {
+        show: () => {
+          recorded.shown = true;
+        },
+        sendText: (text: string) => recorded.sent.push(text),
+        dispose: () => undefined,
+      };
+    });
     this.replace(vscode.env, "openExternal", async (uri: vscode.Uri) => {
       this.opened.push(uri.toString(true));
       return true;

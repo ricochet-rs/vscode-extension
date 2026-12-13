@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { RicochetClient } from "../cli/client.js";
 import { CancelledError, CliError } from "../cli/exec.js";
 import { CliNotFoundError } from "../cli/binary.js";
+import { showCliNotFound } from "./installCli.js";
 import { DeployError, uploadPercent } from "../cli/deployEvents.js";
 import { LineSplitter } from "../cli/lines.js";
 import { clientOptions, confirmBeforeDeploy, serverUrl } from "../config.js";
@@ -174,13 +175,7 @@ function reportFailure(error: unknown): void {
     return;
   }
   if (error instanceof CliNotFoundError) {
-    void vscode.window
-      .showErrorMessage(error.message, "Open Settings")
-      .then((action) =>
-        action === "Open Settings"
-          ? vscode.commands.executeCommand("workbench.action.openSettings", "ricochet.cli.path")
-          : undefined,
-      );
+    void showCliNotFound(error);
     return;
   }
   const message =
