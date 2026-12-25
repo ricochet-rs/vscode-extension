@@ -9,40 +9,40 @@ labels:
 
 steps:
   install:
-    image: reg.ricochet.rs/docker.io/oven/bun:1.4
+    image: reg.ricochet.rs/docker.io/oven/bun:1.5
     commands:
       - bun install --frozen-lockfile
 
   format:
-    image: reg.ricochet.rs/docker.io/oven/bun:1.4
+    image: reg.ricochet.rs/docker.io/oven/bun:1.5
     depends_on:
       - install
     commands:
       - bun run format:check
 
   typecheck:
-    image: reg.ricochet.rs/docker.io/oven/bun:1.4
+    image: reg.ricochet.rs/docker.io/oven/bun:1.5
     depends_on:
       - install
     commands:
       - bun run typecheck
 
   lint:
-    image: reg.ricochet.rs/docker.io/oven/bun:1.4
+    image: reg.ricochet.rs/docker.io/oven/bun:1.5
     depends_on:
       - install
     commands:
       - bun run lint
 
   test:
-    image: reg.ricochet.rs/docker.io/oven/bun:1.4
+    image: reg.ricochet.rs/docker.io/oven/bun:1.5
     depends_on:
       - install
     commands:
       - bun run test
 
   test-host:
-    image: reg.ricochet.rs/docker.io/oven/bun:1.4
+    image: reg.ricochet.rs/docker.io/oven/bun:1.5
     depends_on:
       - install
     commands:
@@ -51,7 +51,7 @@ steps:
       - xvfb-run -a bun run test:host
 
   package:
-    image: reg.ricochet.rs/docker.io/oven/bun:1.4
+    image: reg.ricochet.rs/docker.io/oven/bun:1.5
     depends_on:
       - install
     commands:
